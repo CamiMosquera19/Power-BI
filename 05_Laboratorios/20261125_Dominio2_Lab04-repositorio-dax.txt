@@ -1,0 +1,80 @@
+// ============================================================================
+// REPOSITORIO DE CÓDIGO DAX - LABORATORIO 4 (DOMINIO 2: MODELADO DE DATOS)
+// Proyecto: Certificación Microsoft Power BI Data Analyst Associate (PL-300)
+// Estudiante: Laura Camila Mosquera González - ETITC
+// Fecha: 25/11/2026
+// ============================================================================
+
+// 1. COLUMNA CALCULADA EN FACT_MATRICULAS
+// Asigna una fecha calendario estándar a cada periodo académico para habilitar
+// las funciones de Inteligencia de Tiempo.
+Fecha_Matricula = 
+SWITCH(
+    Fact_Matriculas[Periodo],
+    "2025-1", DATE(2025, 2, 15),
+    "2025-2", DATE(2025, 8, 15),
+    "2026-1", DATE(2026, 2, 15),
+    DATE(2026, 8, 15)
+)
+
+// 2. TABLA DE CALENDARIO DEDICADA (DIM_CALENDARIO)
+// Genera un rango continuo de fechas entre 2025 y 2026 con atributos temporales.
+Dim_Calendario = 
+ADDCOLUMNS(
+    CALENDAR(DATE(2025, 1, 1), DATE(2026, 12, 31)),
+    "Año", YEAR([Date]),
+    "Mes_Num", MONTH([Date]),
+    "Mes_Nombre", FORMAT([Date], "mmmm"),
+    "Trimestre", "T" & QUARTER([Date])
+)
+
+// 3. MEDIDAS ANALÍTICAS BASE (AGREGACIONES EXPLÍCITAS)
+// Calcula la suma total del valor recaudado por concepto de matrículas.
+Total Ingresos Matrícula = SUM(Fact_Matriculas[Valor_Matricula])
+
+// Calcula el promedio aritmético de las calificaciones finales registradas.
+Promedio Nota Final = AVERAGE(Fact_Matriculas[Nota_Final])
+
+// Cuenta el número total de registros de matrícula en la tabla de hechos.
+Total Estudiantes Matriculados = COUNTROWS(Fact_Matriculas)
+
+// 4. MEDIDAS DE MODIFICACIÓN DE CONTEXTO (CALCULATE Y FILTER)
+// Aísla los ingresos correspondientes únicamente al programa Ingeniería de Sistemas.
+Ingresos Ingeniería de Sistemas = 
+CALCULATE(
+    [Total Ingresos Matrícula],
+    Dim_Programas[Nombre_Programa] = "Ingeniería de Sistemas"
+)
+
+// Filtra iterativamente los registros con nota mayor o igual a 4.0 y los cuenta.
+Estudiantes Alto Rendimiento = 
+CALCULATE(
+    COUNTROWS(Fact_Matriculas),
+    FILTER(
+        Fact_Matriculas,
+        Fact_Matriculas[Nota_Final] >= 4.0
+    )
+)
+
+// 5. MEDIDAS DE INTELIGENCIA DE TIEMPO (TIME INTELLIGENCE)
+// Calcula el ingreso acumulado desde el inicio del año hasta la fecha evaluada.
+Ingresos Acumulados Año (YTD) = 
+TOTALYTD(
+    [Total Ingresos Matrícula],
+    Dim_Calendario[Date]
+)
+
+// Desplaza el contexto de fecha exactamente un año atrás para comparación interanual.
+Ingresos Año Anterior (PY) = 
+CALCULATE(
+    [Total Ingresos Matrícula],
+    SAMEPERIODLASTYEAR(Dim_Calendario[Date])
+)
+
+// Calcula la tasa de variación porcentual frente al mismo periodo del año anterior.
+Crecimiento Anual (%) = 
+DIVIDE(
+    [Total Ingresos Matrícula] - [Ingresos Año Anterior (PY)],
+    [Ingresos Año Anterior (PY)],
+    0
+)
